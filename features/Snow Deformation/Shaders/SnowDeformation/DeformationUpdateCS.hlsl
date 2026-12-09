@@ -88,12 +88,10 @@ groupshared uint gMaxY;
 groupshared uint gDeltaSum;
 groupshared uint gNonZero;
 
-// Change of a stored texel, less half-float rounding. The absolute floor sits above the residue a settled
-// evolve and stamp re-carve trade on edge texels (about 4e-5) and below one slump step (0.05 * dt).
 float2 StoredDelta(float2 a, float2 b)
 {
 	float2 d = abs(a - b);
-	float2 tol = max(abs(a), abs(b)) * exp2(-11.0) + 1e-4;
+	float2 tol = max(abs(a), abs(b)) * exp2(-11.0) + 1e-6;
 	return max(d - tol, 0.0);
 }
 
