@@ -27,7 +27,11 @@ namespace
 
 	bool LsShadowPass(uint32_t a_cat) { return a_cat == kLsShadowSun || a_cat == kLsShadowLocal || a_cat == kLsSkyOcclusion; }
 
+	// Edge gate bits (LsEdgeDetail): 1 = the trail map is touched, 2 = snow depth or coverage varies, 4 = water in reach, 16 = exclusion mask.
 	constexpr int kLsGateMask = 23;
+	// The sun cascades leave bit 2 out. Depth and coverage are bilinear between land vertices, so the land's own triangles carry them;
+	// trails, exclusions and water ends change inside a triangle and keep their tessellation.
+	constexpr int kLsShadowGateMask = 21;
 	constexpr float kLsMaxFactor = 64.0f;
 	constexpr float kLsGuard = 0.05f;
 	constexpr float kLsLift = 512.0f;
@@ -847,7 +851,7 @@ void SnowDeformation::LandscapeSnowSetup(RE::BSRenderPass* a_pass, bool a_lighti
 		const auto& grid = lsCB.GridOrigin;
 		LsCBData data{
 			{ float(double(t.x) - double(grid.x)), float(double(t.y) - double(grid.y)), t.z, kLsLift },
-			{ 0.0f, kLsMaxFactor, float(kLsGateMask), 1.0f },
+			{ 0.0f, kLsMaxFactor, float(kLsShadowGateMask), 1.0f },
 			{ kLsGuard, 0.0f, 0.0f, 0.0f }
 		};
 		if (want == LsMode::kTess && (uint32_t(data.tess[2]) & 16) != 0)
