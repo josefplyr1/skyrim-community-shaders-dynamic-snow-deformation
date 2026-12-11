@@ -239,11 +239,10 @@ bool ShellUntouched(float2 gridLocal)
 
 static const float kTrenchDetailTile = 64.0;
 static const float kTrenchDetailSpan = 6.0;
-// The detail arrays hold two slices in order of rising disturbance (the clods a trench is dug through, the snow an impact
-// throws), then fire-melted snow.
-static const float kTrenchDetailMelt = 2.0;
-// Each slice's tallest point above its mean, in units: the height the march starts from.
-static const float kTrenchDetailReach[3] = { 2.55, 3.05, 1.65 };
+static const float kTrenchDetailReach = 2.75;
+static const float kTrenchDetailPowder = 0.0;
+static const float kTrenchDetailImpact = 1.0;
+static const float kImpactReliefBoost = 0.5;
 
 struct TrenchDetailTaps
 {
@@ -306,76 +305,52 @@ float TrenchSpoilMask(float a_energy)
 	return smoothstep(0.3, 0.45, a_energy);
 }
 
-// Which slices a pixel wears: x = the lower slice, y = the weight of the next one up, z = the weight of the melted slice.
-// A trench wears the clods; energy past an impact's threshold (TrenchSpoilMask) turns them into thrown snow. Outside that
-// band a pixel reads one slice.
-float3 TrenchDetailMix(float a_energy, float a_melt)
-{
-	const float stage = TrenchSpoilMask(a_energy);
-	const float base = floor(stage);
-	return float3(base, stage - base, a_melt);
-}
-
-float TrenchDetailReachOf(float3 a_mix)
-{
-	const uint base = (uint)a_mix.x;
-	return lerp(lerp(kTrenchDetailReach[base], kTrenchDetailReach[base + 1], a_mix.y), kTrenchDetailReach[(uint)kTrenchDetailMelt], a_mix.z);
-}
-
-float TrenchDetailHeight01(float2 a_uv, float a_lod, float3 a_mix)
+float TrenchDetailHeight01(float2 a_uv, float a_lod, float a_impact)
 {
 #if defined(SNOW_NOISE_TABLE)
-	float h = SnowTrenchDetailH.SampleLevel(SnowSampler, float3(a_uv, a_mix.x), a_lod).x;
-	[branch] if (a_mix.y > 0.001)
-		h = lerp(h, SnowTrenchDetailH.SampleLevel(SnowSampler, float3(a_uv, a_mix.x + 1.0), a_lod).x, a_mix.y);
-	[branch] if (a_mix.z > 0.001)
-		h = lerp(h, SnowTrenchDetailH.SampleLevel(SnowSampler, float3(a_uv, kTrenchDetailMelt), a_lod).x, a_mix.z);
+	float h = SnowTrenchDetailH.SampleLevel(SnowSampler, float3(a_uv, kTrenchDetailPowder), a_lod).x;
+	[branch] if (a_impact > 0.001)
+		h = lerp(h, SnowTrenchDetailH.SampleLevel(SnowSampler, float3(a_uv, kTrenchDetailImpact), a_lod).x, a_impact);
 	return h;
 #else
 	return 0.5;
 #endif
 }
 
-float TrenchDetailHeight(float4 a_uv, float a_w, float a_lod, float3 a_mix)
+float TrenchDetailHeight(float4 a_uv, float a_w, float a_lod, float a_impact)
 {
-	const float h1 = TrenchDetailHeight01(a_uv.xy, a_lod, a_mix);
-	const float h2 = TrenchDetailHeight01(a_uv.zw, a_lod, a_mix);
+	const float h1 = TrenchDetailHeight01(a_uv.xy, a_lod, a_impact);
+	const float h2 = TrenchDetailHeight01(a_uv.zw, a_lod, a_impact);
 	return (lerp(h2, h1, a_w) - 0.5) * kTrenchDetailSpan;
 }
 
-#if defined(SNOW_NOISE_TABLE)
-float2 TrenchDetailSliceGrad(float2 a_uv, float a_slice, float a_lod)
-{
-	const float2 n = SnowTrenchDetailN.SampleLevel(SnowSampler, float3(a_uv, a_slice), a_lod) * 2.0 - 1.0;
-	return -n / max(sqrt(saturate(1.0 - dot(n, n))), 0.25);
-}
-#endif
-
-float2 TrenchDetailGrad01(float2 a_uv, float a_lod, float3 a_mix)
+float2 TrenchDetailGrad01(float2 a_uv, float a_lod, float a_impact)
 {
 #if defined(SNOW_NOISE_TABLE)
-	float2 g = TrenchDetailSliceGrad(a_uv, a_mix.x, a_lod);
-	[branch] if (a_mix.y > 0.001)
-		g = lerp(g, TrenchDetailSliceGrad(a_uv, a_mix.x + 1.0, a_lod), a_mix.y);
-	[branch] if (a_mix.z > 0.001)
-		g = lerp(g, TrenchDetailSliceGrad(a_uv, kTrenchDetailMelt, a_lod), a_mix.z);
+	float2 n = SnowTrenchDetailN.SampleLevel(SnowSampler, float3(a_uv, kTrenchDetailPowder), a_lod) * 2.0 - 1.0;
+	float2 g = -n / max(sqrt(saturate(1.0 - dot(n, n))), 0.25);
+	[branch] if (a_impact > 0.001)
+	{
+		n = SnowTrenchDetailN.SampleLevel(SnowSampler, float3(a_uv, kTrenchDetailImpact), a_lod) * 2.0 - 1.0;
+		g = lerp(g, -n / max(sqrt(saturate(1.0 - dot(n, n))), 0.25), a_impact);
+	}
 	return g;
 #else
 	return 0.0;
 #endif
 }
 
-float2 TrenchDetailGrad(TrenchDetailTaps a_t, float a_lod, float3 a_mix)
+float2 TrenchDetailGrad(TrenchDetailTaps a_t, float a_lod, float a_impact)
 {
-	const float2 g1 = TrenchDetailRotate(TrenchDetailGrad01(a_t.uv.xy, a_lod, a_mix), a_t.turn.xy * float2(1.0, -1.0));
-	const float2 g2 = TrenchDetailRotate(TrenchDetailGrad01(a_t.uv.zw, a_lod, a_mix), a_t.turn.zw * float2(1.0, -1.0));
+	const float2 g1 = TrenchDetailRotate(TrenchDetailGrad01(a_t.uv.xy, a_lod, a_impact), a_t.turn.xy * float2(1.0, -1.0));
+	const float2 g2 = TrenchDetailRotate(TrenchDetailGrad01(a_t.uv.zw, a_lod, a_impact), a_t.turn.zw * float2(1.0, -1.0));
 	return lerp(g2, g1, a_t.w);
 }
 
-float TrenchDetailParallaxT(float3 dir, float2 g, TrenchDetailTaps a_t, float4 a_duv, float3 a_detail, float3 a_mix, float a_noise)
+float TrenchDetailParallaxT(float3 dir, float2 g, TrenchDetailTaps a_t, float4 a_duv, float3 a_detail, float a_impact, float a_noise)
 {
 	const float rise = dir.z - dot(dir.xy, g);
-	const float hMax = a_detail.x * TrenchDetailReachOf(a_mix);
+	const float hMax = a_detail.x * kTrenchDetailReach;
 	float t = 0.0;
 	[branch] if (rise <= -0.02)
 	{
@@ -384,12 +359,12 @@ float TrenchDetailParallaxT(float3 dir, float2 g, TrenchDetailTaps a_t, float4 a
 		const float steps = clamp(ceil(span * length(dir.xy) / a_detail.z), 6.0, 40.0);
 		const float dt = span / steps;
 		float prevT = t0;
-		float prevGap = hMax - a_detail.x * TrenchDetailHeight(a_t.uv + a_duv * t0, a_t.w, a_detail.y, a_mix);
+		float prevGap = hMax - a_detail.x * TrenchDetailHeight(a_t.uv + a_duv * t0, a_t.w, a_detail.y, a_impact);
 		t = t0 + span;
 		[loop] for (float i = 0.0; i < steps; i += 1.0)
 		{
 			const float ti = t0 + dt * (i + a_noise);
-			const float gap = rise * ti - a_detail.x * TrenchDetailHeight(a_t.uv + a_duv * ti, a_t.w, a_detail.y, a_mix);
+			const float gap = rise * ti - a_detail.x * TrenchDetailHeight(a_t.uv + a_duv * ti, a_t.w, a_detail.y, a_impact);
 			[branch] if (gap <= 0.0)
 			{
 				t = lerp(prevT, ti, prevGap / max(prevGap - gap, 1e-6));
@@ -402,9 +377,9 @@ float TrenchDetailParallaxT(float3 dir, float2 g, TrenchDetailTaps a_t, float4 a
 	return t;
 }
 
-float TrenchDetailSunShadow(TrenchDetailTaps a_t, float a_h, float3 L, float2 g, float3 a_detail, float3 a_mix, float a_noise)
+float TrenchDetailSunShadow(TrenchDetailTaps a_t, float a_h, float3 L, float2 g, float3 a_detail, float a_impact, float a_noise)
 {
-	const float hMax = a_detail.x * TrenchDetailReachOf(a_mix);
+	const float hMax = a_detail.x * kTrenchDetailReach;
 	const float climb = L.z - dot(L.xy, g);
 	float lit = 1.0;
 	[branch] if (climb > 0.01 && a_h < hMax)
@@ -415,7 +390,7 @@ float TrenchDetailSunShadow(TrenchDetailTaps a_t, float a_h, float3 L, float2 g,
 		[loop] for (float i = 0.0; i < 10.0; i += 1.0)
 		{
 			const float d = reach * (i + 0.1 + 0.9 * a_noise) / 10.0;
-			const float over = a_detail.x * TrenchDetailHeight(a_t.uv + duv * d, a_t.w, a_detail.y, a_mix) - (a_h + climb * d);
+			const float over = a_detail.x * TrenchDetailHeight(a_t.uv + duv * d, a_t.w, a_detail.y, a_impact) - (a_h + climb * d);
 			occlusion = max(occlusion, over / (0.2 * d + 0.05));
 		}
 		lit = 1.0 - saturate(occlusion * a_detail.z);
