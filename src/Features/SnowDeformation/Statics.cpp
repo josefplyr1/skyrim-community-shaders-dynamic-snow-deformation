@@ -905,12 +905,11 @@ void SnowDeformation::CreateHeightFieldResources()
 	heightTileEmpty = SD_MakeTexture2D(kHeightMapDim / 8, kHeightMapDim / 8, DXGI_FORMAT_R8_UINT, "SnowDeformation::HeightTileEmpty");
 }
 
-bool SnowDeformation::EnsureStaticsRecordCB(uint32_t a_count)
+bool SnowDeformation::EnsureRecordContext()
 {
-	auto* device = globals::d3d::device;
 	if (!staticsRecordChecked) {
 		staticsRecordChecked = true;
-		static_assert(sizeof(StaticsCB) <= kStaticsRecordStride);
+		auto* device = globals::d3d::device;
 		auto* context = globals::d3d::context;
 		if (!device || !context)
 			return false;
@@ -927,7 +926,14 @@ bool SnowDeformation::EnsureStaticsRecordCB(uint32_t a_count)
 			reinterpret_cast<uintptr_t>(staticsContext1.get()), reinterpret_cast<uintptr_t>(context),
 			static_cast<void*>(staticsContext1.get()) == static_cast<void*>(context) ? "same object" : "different object");
 	}
-	if (!staticsContext1 || !device)
+	return staticsContext1 != nullptr;
+}
+
+bool SnowDeformation::EnsureStaticsRecordCB(uint32_t a_count)
+{
+	static_assert(sizeof(StaticsCB) <= kStaticsRecordStride);
+	auto* device = globals::d3d::device;
+	if (!EnsureRecordContext() || !device)
 		return false;
 	if (a_count <= staticsRecordCapacity)
 		return true;
