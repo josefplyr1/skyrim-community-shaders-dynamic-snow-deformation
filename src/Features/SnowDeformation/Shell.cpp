@@ -94,7 +94,7 @@ void SnowDeformation::EnsureTrenchDetailTextures()
 	if (trenchDetailAttempted)
 		return;
 	trenchDetailAttempted = true;
-	// Two-slice arrays, which LoadGameDDS's loader refuses.
+	// Texture arrays, which LoadGameDDS's loader refuses.
 	auto load = [](const char* a_name, winrt::com_ptr<ID3D11ShaderResourceView>& a_srv) {
 		winrt::com_ptr<ID3D11Texture2D> texture;
 		if (FAILED(Util::LoadTextureFromFile(globals::d3d::device, std::format("Data\\Shaders\\SnowDeformation\\{}.dds", a_name),

@@ -849,7 +849,7 @@ PS_PREPASS_OUTPUT main(VS_OUTPUT input)
 	const TrenchDetailTaps detailTaps = (TrenchDetailTaps)0;
 	const float detailLod = 0.0;
 	const float detailHitH = 0.0;
-	const float detailImpact = 0.0;
+	const float3 detailMix = 0.0;
 	const float2 detailPlane = 0.0;
 	float3 shadePos = input.WorldPos;
 	float3 normalWS = normalize(input.TerrainNormalAlpha.xyz);
@@ -907,7 +907,7 @@ PS_PREPASS_OUTPUT main(VS_OUTPUT input)
 	TrenchDetailTaps detailTaps = (TrenchDetailTaps)0;
 	float detailLod = 0.0;
 	float detailHitH = 0.0;
-	float detailImpact = 0.0;
+	float3 detailMix = 0.0;
 	const float2 detailPlane = gradZ;
 	float3 shadePos = input.WorldPos;
 #				if defined(SNOW_NOISE_TABLE)
@@ -921,9 +921,8 @@ PS_PREPASS_OUTPUT main(VS_OUTPUT input)
 		[branch] if (detailMask > 0.0)
 		{
 			const float meltWet = smoothstep(0.1, 0.4, pixelMelt);
-			detailImpact = max(meltWet, spoil);
-			detailRelief = TrenchDetailRelief * detailMask * max(saturate(pixelDepth / 10.0), meltWet) * TrampleDetailScale(worldXYPS, pixelCarve) *
-			               (1.0 + kImpactReliefBoost * spoil);
+			detailMix = TrenchDetailMix(spoil, meltWet);
+			detailRelief = TrenchDetailRelief * detailMask * max(saturate(pixelDepth / 10.0), meltWet) * TrampleDetailScale(worldXYPS, pixelCarve);
 			detailTaps = TrenchDetailTapsAt(worldXYPS);
 			detailLod = TrenchDetailLod(gDeferredGridDx, gDeferredGridDy);
 		}
@@ -933,7 +932,7 @@ PS_PREPASS_OUTPUT main(VS_OUTPUT input)
 		float3 dir = normalize(input.WorldPos);
 		const float4 duv = TrenchDetailStep(detailTaps, dir.xy);
 		float t = TrenchDetailParallaxT(dir, detailPlane, detailTaps, duv,
-			float3(detailRelief, detailLod, lerp(0.6, 2.0, saturate(shellZ / 1500.0))), detailImpact, screenNoise);
+			float3(detailRelief, detailLod, lerp(0.6, 2.0, saturate(shellZ / 1500.0))), detailMix, screenNoise);
 		detailHitH = (dir.z - dot(dir.xy, detailPlane)) * t;
 		shadePos = input.WorldPos + dir * t;
 		worldXYPS += dir.xy * t;
@@ -941,7 +940,7 @@ PS_PREPASS_OUTPUT main(VS_OUTPUT input)
 		detailTaps.uv += duv * t;
 	}
 	[branch] if (detailRelief > 0.001)
-		gradZ += TrenchDetailGrad(detailTaps, detailLod, detailImpact) * detailRelief;
+		gradZ += TrenchDetailGrad(detailTaps, detailLod, detailMix) * detailRelief;
 #				endif
 
 	float3 normalWS = normalize(float3(gradZ * -1.0, 1.0));
@@ -1110,7 +1109,7 @@ PS_PREPASS_OUTPUT main(VS_OUTPUT input)
 	}
 #			if defined(SNOW_NOISE_TABLE)
 	[branch] if (detailRelief > 0.05 && TrenchDetailShadow > 0.001 && SnowParallax.y > 0.001 && sunShadow > 0.01 && satNdotL > 0.001)
-		sunShadow *= lerp(1.0, TrenchDetailSunShadow(detailTaps, detailHitH, L, detailPlane, float3(detailRelief, detailLod, SnowParallax.y), detailImpact, screenNoise),
+		sunShadow *= lerp(1.0, TrenchDetailSunShadow(detailTaps, detailHitH, L, detailPlane, float3(detailRelief, detailLod, SnowParallax.y), detailMix, screenNoise),
 			min(TrenchDetailShadow, SnowParallax.z));
 #			endif
 
