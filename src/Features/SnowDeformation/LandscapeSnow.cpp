@@ -805,7 +805,7 @@ void SnowDeformation::LandscapeSnowSetup(RE::BSRenderPass* a_pass, bool a_lighti
 			context->VSSetShader(entry->shaders.vs.get(), nullptr, 0);
 			context->HSSetShader(entry->shaders.hs.get(), nullptr, 0);
 			context->DSSetShader(entry->shaders.ds.get(), nullptr, 0);
-			globals::game::shadowState->GetRuntimeData().topology = D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
+			globals::game::shadowState->GetRuntimeData().topology = REX::W32::D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
 			globals::game::stateUpdateFlags->reset(RE::BSGraphics::ShaderFlags::DIRTY_PRIMITIVE_TOPO);
 			context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_3_CONTROL_POINT_PATCHLIST);
 		} else {

@@ -2244,7 +2244,7 @@ void SnowDeformation::DrawContactCapture(ID3D11DeviceContext* a_context, bool a_
 					indexStart += indexCount;
 					if (!part.bones || part.numBones == 0 || part.numBones > kContactMaxBones || indexCount == 0)
 						continue;
-					if (dismemberParts && p < dismemberCount && !dismemberParts[p].editorVisible) {
+					if (dismemberParts && p < dismemberCount && !dismemberParts[p].visible) {
 						continue;
 					}
 					if (indexing != 2) {
