@@ -60,10 +60,6 @@ static constexpr float kImpactFallFloor = 250.0f;
 static constexpr float kImpactFallSpan = 600.0f;
 static constexpr float kImpactStampMin = 0.03f;
 static constexpr float kImpactTrackGap = 0.25f;
-// The energy a moving actor's pace leaves along its path: none at a walk, kPaceEnergyMax from the speed at which the speed
-// impact starts. It stays below the energy at which the trench detail spreads past the trench (TrenchSpoilMask).
-static constexpr float kPaceWalkSpeed = 100.0f;
-static constexpr float kPaceEnergyMax = 0.25f;
 static constexpr float kSpoilSpeedSpan = 300.0f;
 static constexpr float kSpoilKickSeconds = 0.15f;
 static constexpr float kSpoilSpreadCos = 0.906f;
@@ -820,8 +816,7 @@ void SnowDeformation::GatherStamps(PerFrame& perFrameData)
 		knockImpact = std::min(knockImpact * impactWeight, 1.0f);
 		const float impactReach = kImpactReach;
 		const bool footStrikes = footPath && bones;
-		const float paceEnergy = kPaceEnergyMax * std::clamp((spoilSpeed - kPaceWalkSpeed) / (kImpactSpeedFloor - kPaceWalkSpeed), 0.0f, 1.0f);
-		const float bodyImpact = std::max(footStrikes ? knockImpact : std::max(footImpact, knockImpact), paceEnergy);
+		const float bodyImpact = footStrikes ? knockImpact : std::max(footImpact, knockImpact);
 		if (bodyImpact > kImpactStampMin && stampCount < actorCeiling)
 			emitStamp({ position.x, position.y, 0.0f, std::clamp(std::clamp(root->worldBound.radius * 0.45f, 16.0f, 120.0f) * impactReach, limbRadiusFloor, kMaxStampShapeRadius) },
 				{ impactFrom.x, impactFrom.y, kStampModeCarve + kStampImpactScale * bodyImpact, 0.0f });

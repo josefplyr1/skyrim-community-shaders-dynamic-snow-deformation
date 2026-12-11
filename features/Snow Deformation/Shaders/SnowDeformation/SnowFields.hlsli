@@ -239,10 +239,11 @@ bool ShellUntouched(float2 gridLocal)
 
 static const float kTrenchDetailTile = 64.0;
 static const float kTrenchDetailSpan = 6.0;
-// The detail arrays hold four slices in order of rising disturbance (sifted snow, crumbs, clods, thrown snow), then fire-melted snow.
-static const float kTrenchDetailMelt = 4.0;
+// The detail arrays hold two slices in order of rising disturbance (the clods a trench is dug through, the snow an impact
+// throws), then fire-melted snow.
+static const float kTrenchDetailMelt = 2.0;
 // Each slice's tallest point above its mean, in units: the height the march starts from.
-static const float kTrenchDetailReach[5] = { 1.1, 1.65, 2.55, 3.05, 1.65 };
+static const float kTrenchDetailReach[3] = { 2.55, 3.05, 1.65 };
 
 struct TrenchDetailTaps
 {
@@ -306,11 +307,11 @@ float TrenchSpoilMask(float a_energy)
 }
 
 // Which slices a pixel wears: x = the lower slice, y = the weight of the next one up, z = the weight of the melted slice.
-// The energy walks the four disturbance slices in three bands: a walk to a run (the pace energy ends at 0.25), the band
-// where the energy counts as an impact, and from a knock-down (0.6) upward. Between the bands a pixel reads one slice.
+// A trench wears the clods; energy past an impact's threshold (TrenchSpoilMask) turns them into thrown snow. Outside that
+// band a pixel reads one slice.
 float3 TrenchDetailMix(float a_energy, float a_melt)
 {
-	const float stage = smoothstep(0.03, 0.2, a_energy) + TrenchSpoilMask(a_energy) + smoothstep(0.6, 0.9, a_energy);
+	const float stage = TrenchSpoilMask(a_energy);
 	const float base = floor(stage);
 	return float3(base, stage - base, a_melt);
 }
