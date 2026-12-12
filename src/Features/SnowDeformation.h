@@ -1324,6 +1324,19 @@ public:
 	uint32_t contactSweepFrame = 0;
 	static constexpr float kContactSweepStep = 6.0f;
 	static constexpr uint32_t kContactMaxSweep = 8;
+	/** @brief One actor's geometries from its last tree walk, with what identifies the tree they came from. */
+	struct ContactGeometryList
+	{
+		const void* root = nullptr;
+		uint64_t rootChildren = 0;
+		uint32_t capture = 0;
+		std::vector<RE::NiPointer<RE::BSGeometry>> geometries;
+	};
+	std::unordered_map<RE::FormID, ContactGeometryList> contactGeometryLists;
+	/** @brief Captures between two tree walks of an actor whose root and worn pieces did not change: the longest a piece attached deeper (a weapon on a bone) goes undrawn. */
+	static constexpr uint32_t kContactListCaptures = 16;
+	/** @brief The geometries under an actor's 3D root for the contact capture, from a list kept between captures and rebuilt when the tree changed. */
+	const std::vector<RE::NiPointer<RE::BSGeometry>>& ContactGeometriesOf(RE::FormID a_formID, RE::NiAVObject* a_root);
 	std::unordered_set<const void*> contactSkinMissingLogged;
 	std::unordered_set<const void*> contactSkinHiddenLogged;
 	std::unordered_set<uint32_t> incorporealLogged;

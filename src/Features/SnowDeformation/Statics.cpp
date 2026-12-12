@@ -1859,12 +1859,44 @@ void SnowDeformation::HoldContactInputs(uint32_t a_passClock)
 	contactHeldPassClock = a_passClock;
 }
 
+const std::vector<RE::NiPointer<RE::BSGeometry>>& SnowDeformation::ContactGeometriesOf(RE::FormID a_formID, RE::NiAVObject* a_root)
+{
+	auto& list = contactGeometryLists[a_formID];
+	// Worn pieces hang off the root itself, so the identity of its children catches an outfit change at once.
+	uint64_t rootChildren = 0xCBF29CE484222325ull;
+	if (auto* node = a_root->AsNode())
+		for (const auto& child : node->GetChildren())
+			rootChildren = (rootChildren ^ reinterpret_cast<uintptr_t>(child.get())) * 0x100000001B3ull;
+	bool rebuild = list.root != a_root || list.rootChildren != rootChildren || (contactSweepFrame + a_formID) % kContactListCaptures == 0;
+	// A kept geometry is used only while its parent chain still ends at this root. That is the walk's own membership
+	// test, and it keeps the raw bone pointers of a skin inside a live skeleton.
+	for (size_t i = 0; i < list.geometries.size() && !rebuild; ++i) {
+		const RE::NiAVObject* node = list.geometries[i].get();
+		while (node && node != a_root)
+			node = node->parent;
+		rebuild = !node;
+	}
+	if (rebuild) {
+		list.root = a_root;
+		list.rootChildren = rootChildren;
+		list.geometries.clear();
+		RE::BSVisit::TraverseScenegraphGeometries(a_root, [&](RE::BSGeometry* a_geometry) -> RE::BSVisit::BSVisitControl {
+			list.geometries.emplace_back(a_geometry);
+			return RE::BSVisit::BSVisitControl::kContinue;
+		});
+	}
+	list.capture = contactSweepFrame;
+	return list.geometries;
+}
+
 void SnowDeformation::DrawContactCapture(ID3D11DeviceContext* a_context, bool a_coatOnly)
 {
 	contactDrawsLast = 0;
 	contactSkinDrawsLast = 0;
 	contactCarriedLast = 0;
 	const bool coatFall = false;
+	if (contactActors.empty())
+		contactGeometryLists.clear();
 	if ((contactProps.empty() && contactActors.empty() && !coatFall) || !EnsureContactResources())
 		return;
 	auto* context = a_context;
@@ -2343,7 +2375,8 @@ void SnowDeformation::DrawContactCapture(ID3D11DeviceContext* a_context, bool a_
 				return RE::BSVisit::BSVisitControl::kContinue;
 			};
 			if (!coatOnlyWalk)
-				RE::BSVisit::TraverseScenegraphGeometries(root, std::ref(visitGeometry));
+				for (const auto& geometry : ContactGeometriesOf(ref->GetFormID(), root))
+					visitGeometry(geometry.get());
 			const bool rootHidden = root->GetAppCulled() && !firstPersonPlayer;
 			if (!coatOnlyWalk && !actor.corpse && contactSkinDrawsLast == drawsBeforeActor && !rootHidden) {
 				if (auto it = stampBoneCache.find(ref->GetFormID()); it != stampBoneCache.end()) {
@@ -2359,6 +2392,8 @@ void SnowDeformation::DrawContactCapture(ID3D11DeviceContext* a_context, bool a_
 				}
 			}
 		}
+		// A list no actor asked for in this capture is dropped, and with it the hold on its geometries.
+		std::erase_if(contactGeometryLists, [&](const auto& a_entry) { return a_entry.second.capture != contactSweepFrame; });
 		globals::profiler->EndPass();
 	}
 
