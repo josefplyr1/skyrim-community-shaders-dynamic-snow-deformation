@@ -1520,6 +1520,10 @@ public:
 
 protected:
 	std::unordered_map<uint64_t, float2> stampPrevPositions;
+	// Scratch for GatherStamps, kept so their buckets are reused: this frame's stamp anchors
+	// (swapped into stampPrevPositions when the gather ends) and the refs the stamp budget cut short.
+	std::unordered_map<uint64_t, float2> stampNextPositions;
+	std::unordered_set<uint32_t> stampBudgetCutRefs;
 
 	std::unordered_map<uint32_t, StampBones> stampBoneCache;
 
